@@ -43,8 +43,8 @@ object ZwiftProtocol {
     const val DEVICE_CLICK_V2_LEFT = 0x0B
 
     fun deviceTypeLabel(type: Int?): String = when (type) {
-        DEVICE_CLICK_V2_RIGHT -> "Click v2 RECHTS (Buchstaben + Plus)"
-        DEVICE_CLICK_V2_LEFT -> "Click v2 LINKS (Pfeile + Minus) – braucht Zwift-Freischaltung"
+        DEVICE_CLICK_V2_RIGHT -> "Click v2 rechts (Buchstaben)"
+        DEVICE_CLICK_V2_LEFT -> "Click v2 links (Pfeile)"
         DEVICE_CLICK_V1 -> "Click v1"
         DEVICE_RIDE_LEFT, DEVICE_RIDE_RIGHT -> "Zwift Ride"
         DEVICE_PLAY_LEFT, DEVICE_PLAY_RIGHT -> "Zwift Play"

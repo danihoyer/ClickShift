@@ -1,55 +1,50 @@
 package de.clickshift.app
 
-import android.Manifest
-import android.app.Activity
-import android.content.pm.PackageManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.ConnectivityManager
-import android.os.Build
 import android.os.Bundle
-import android.text.Html
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import de.clickshift.app.ui.App
+import de.clickshift.app.ui.ClickShiftTheme
+import de.clickshift.app.ui.UiActions
+import de.clickshift.app.ui.UiState
 import java.net.Inet4Address
 
-class MainActivity : Activity() {
-    private lateinit var status: TextView
-    private lateinit var startStop: Button
-    private lateinit var deviceList: LinearLayout
-    private lateinit var log: TextView
+class MainActivity : ComponentActivity(), UiActions {
+    private var tick by mutableIntStateOf(0)
+    private val listener: () -> Unit = { tick++ }
+    private var afterPermissions: (() -> Unit)? = null
 
-    private val listener = { render() }
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val next = afterPermissions
+            afterPermissions = null
+            next?.invoke()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        status = findViewById(R.id.status)
-        startStop = findViewById(R.id.startStop)
-        deviceList = findViewById(R.id.deviceList)
-        log = findViewById(R.id.log)
-
-        findViewById<TextView>(R.id.help).text = Html.fromHtml(HELP, Html.FROM_HTML_MODE_COMPACT)
-
-        startStop.setOnClickListener {
-            if (Bridge.serviceRunning) BridgeService.stop(this) else startWithPermissions()
-        }
-        findViewById<Button>(R.id.testUp).setOnClickListener { testShift(1) }
-        findViewById<Button>(R.id.testDown).setOnClickListener { testShift(-1) }
-        findViewById<Button>(R.id.rescan).setOnClickListener {
-            val click = Bridge.click
-            if (click == null) toast("Erst 'Starten' tippen") else { click.stopScan(); click.startScan() }
-        }
-        findViewById<Button>(R.id.forget).setOnClickListener {
-            Bridge.click?.forget() ?: toast("Erst 'Starten' tippen")
+        enableEdgeToEdge()
+        Controls.init(applicationContext)
+        setContent {
+            ClickShiftTheme {
+                App(state = snapshot(tick), actions = this)
+            }
         }
     }
 
     override fun onStart() {
         super.onStart()
         Bridge.addListener(listener)
-        render()
+        tick++
     }
 
     override fun onStop() {
@@ -57,97 +52,101 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private fun testShift(direction: Int) {
-        val link = Bridge.link
-        if (link == null) {
-            toast("Erst 'Starten' tippen")
-            return
-        }
-        link.shift(direction)
-        Bridge.log(if (direction > 0) "Test: Hochschalten gesendet" else "Test: Runterschalten gesendet")
-    }
+    /** Copies the shared state into an immutable object for the UI. */
+    private fun snapshot(@Suppress("UNUSED_PARAMETER") tick: Int) = UiState(
+        running = Bridge.serviceRunning,
+        scanning = Bridge.scanning,
+        useClick = AppSettings.useClick(this),
+        dual = AppSettings.dual(this),
+        invertShift = Keymap.invertShift(this),
+        controllers = Bridge.controllers,
+        devices = Bridge.devices.values.toList(),
+        savedDevices = Bridge.click?.savedAddresses ?: emptySet(),
+        linkStatus = Bridge.linkStatus,
+        linkClient = Bridge.linkClient,
+        phoneIp = ipAddress(),
+        lastButtons = Bridge.lastButtons,
+        lastAction = Bridge.lastAction,
+        shiftsUp = Bridge.shiftsUp,
+        shiftsDown = Bridge.shiftsDown,
+        log = Bridge.logLines.toList(),
+        keymap = (Keymap.RIGHT_PUCK + Keymap.LEFT_PUCK).associateWith { Keymap.get(this, it) },
+    )
 
-    // ------------------------------------------------------------ permissions
+    // ------------------------------------------------------------ actions
 
-    private fun requiredPermissions(): List<String> {
-        val list = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            list += Manifest.permission.BLUETOOTH_SCAN
-            list += Manifest.permission.BLUETOOTH_CONNECT
-        } else {
-            list += Manifest.permission.ACCESS_FINE_LOCATION
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            list += Manifest.permission.POST_NOTIFICATIONS
-        }
-        return list
-    }
-
-    private fun startWithPermissions() {
-        val missing = requiredPermissions().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+    /** Asks for the permissions the current mode needs, then runs [then]. */
+    private fun withPermissions(needBluetooth: Boolean, then: () -> Unit) {
+        val wanted = (if (needBluetooth) Permissions.bluetooth() else emptyList()) + Permissions.notifications()
+        val missing = wanted.filterNot { Permissions.granted(this, it) }
         if (missing.isEmpty()) {
-            BridgeService.start(this)
+            then()
         } else {
-            requestPermissions(missing.toTypedArray(), 1)
+            afterPermissions = then
+            permissionLauncher.launch(missing.toTypedArray())
         }
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        val bluetoothOk = requiredPermissions()
-            .filter { it != Manifest.permission.POST_NOTIFICATIONS }
-            .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        if (bluetoothOk) {
+    override fun start() {
+        val useClick = AppSettings.useClick(this)
+        withPermissions(useClick) {
+            if (useClick && !Permissions.hasBluetooth(this)) {
+                toast("Ohne Bluetooth-Berechtigung geht nur die Handy-Steuerung")
+            }
             BridgeService.start(this)
-        } else {
-            toast("Ohne Bluetooth-Berechtigung kann der Click nicht verbunden werden")
         }
     }
 
-    // ------------------------------------------------------------ rendering
+    override fun stop() = BridgeService.stop(this)
 
-    private fun render() {
-        val b = Bridge
-        startStop.text = if (b.serviceRunning) "Stoppen" else "Starten"
+    override fun rescan() {
+        Bridge.click?.rescan() ?: toast("Erst starten")
+    }
 
-        val battery = b.battery?.let { " · Akku $it %" } ?: ""
-        val clickLine = buildString {
-            append(b.clickStatus)
-            b.clickName?.let { append(" ($it)") }
-            append(battery)
-        }
-        val linkLine = buildString {
-            append(b.linkStatus)
-            b.linkClient?.let { append(" – $it") }
-        }
-        status.text = """
-            Click: $clickLine
-            MyWhoosh: $linkLine
-            IP dieses Handys: ${ipAddress() ?: "kein WLAN?"}
-            Zuletzt gedrückt: ${b.lastButtons}
-            Geschaltet: ⬆ ${b.shiftsUp}   ⬇ ${b.shiftsDown}
-        """.trimIndent()
+    override fun forgetDevices() {
+        Bridge.click?.forgetAll() ?: toast("Erst starten")
+    }
 
-        deviceList.removeAllViews()
-        if (b.devices.isEmpty()) {
-            deviceList.addView(TextView(this).apply {
-                text = if (b.scanning) "Suche läuft … Click-Taste drücken, damit er aufwacht." else "Noch keine Geräte."
-                setPadding(0, 8, 0, 8)
-            })
-        }
-        val saved = b.click?.savedAddress
-        for (d in b.devices.values) {
-            deviceList.addView(Button(this).apply {
-                val mark = if (d.address == saved) "✔ " else ""
-                text = "$mark${d.name} – ${ZwiftProtocol.deviceTypeLabel(d.deviceType)}\n${d.address} · ${d.rssi} dBm"
-                isAllCaps = false
-                textAlignment = TextView.TEXT_ALIGNMENT_VIEW_START
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                setOnClickListener { b.click?.choose(d.address) }
-            })
-        }
+    override fun toggleDevice(address: String) {
+        Bridge.click?.toggle(address) ?: toast("Erst starten")
+    }
 
-        log.text = b.logLines.joinToString("\n")
+    override fun setUseClick(on: Boolean) {
+        if (on) {
+            withPermissions(true) {
+                AppSettings.setUseClick(this, true)
+                tick++
+            }
+        } else {
+            AppSettings.setUseClick(this, false)
+            tick++
+        }
+    }
+
+    override fun setDual(on: Boolean) {
+        AppSettings.setDual(this, on)
+        tick++
+    }
+
+    override fun setMapping(button: ZwiftProtocol.Button, action: Action) {
+        Keymap.set(this, button, action)
+        Bridge.log("Belegung: ${Keymap.displayName(button)} → ${action.label}")
+    }
+
+    override fun setInvertShift(on: Boolean) {
+        Keymap.setInvertShift(this, on)
+        tick++
+    }
+
+    override fun press(source: String, action: Action) = Controls.down(source, action)
+
+    override fun release(source: String, action: Action) = Controls.up(source, action)
+
+    override fun copyLog() {
+        val text = Bridge.logLines.reversed().joinToString("\n")
+        getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText("ClickShift-Protokoll", text))
+        toast("Protokoll kopiert")
     }
 
     private fun ipAddress(): String? {
@@ -157,19 +156,4 @@ class MainActivity : Activity() {
     }
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
-
-    companion object {
-        private const val HELP = """
-            <b>Einmalig:</b><br>
-            1. Die App <i>MyWhoosh Link</i> aus dem Play Store auf <b>diesem Handy</b> installieren, öffnen und mit MyWhoosh verbinden. Danach MyWhoosh Link komplett schließen (beide dürfen nicht gleichzeitig laufen).<br>
-            2. In MyWhoosh in den Einstellungen <b>Virtual Shifting</b> einschalten.<br>
-            3. In MyWhoosh den <b>echten Kickr</b> koppeln (nicht den „– BikeControl“-Eintrag).<br>
-            4. Zwift-App und BikeControl dürfen nicht gleichzeitig mit dem Click verbunden sein.<br><br>
-            <b>Jedes Mal:</b><br>
-            1. Hier <b>Starten</b> tippen, dann am <b>rechten</b> Click (Buchstaben) eine Taste drücken – er wird automatisch verbunden.<br>
-            2. MyWhoosh starten. Steht oben „MyWhoosh: Verbunden“, mit <b>Test: Hoch</b> prüfen, ob der Gang in MyWhoosh wechselt.<br>
-            3. Am Click: <b>Plus</b> = hochschalten, <b>B</b> = runterschalten. Gedrückt halten schaltet mehrere Gänge.<br><br>
-            Klappt etwas nicht: Protokoll unten markieren, kopieren und mir schicken.
-        """
-    }
 }

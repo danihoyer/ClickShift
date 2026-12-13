@@ -109,9 +109,18 @@ class MyWhooshLink {
         output = null
     }
 
-    /** Sends a gear change: +1 = harder (hochschalten), -1 = easier (runterschalten). */
-    fun shift(direction: Int) {
-        send("""{"MessageType":"Controls","InGameControls":{"GearShifting":"$direction"}}""")
+    /** Sends a gear change of +1 or -1 (MyWhoosh's own direction). */
+    fun shift(direction: Int) = control("GearShifting", direction.toString())
+
+    /** Steering: -1 = left, 1 = right, 0 = straight. */
+    fun steer(direction: Int) = control("Steering", direction.toString())
+
+    /**
+     * Sends one in-game control, e.g. GearShifting, Steering, UTurn, Tuck,
+     * CameraAngle or Emote. Values are strings, as MyWhoosh expects.
+     */
+    fun control(key: String, value: String) {
+        send("""{"MessageType":"Controls","InGameControls":{"$key":"$value"}}""")
     }
 
     private fun send(json: String) {

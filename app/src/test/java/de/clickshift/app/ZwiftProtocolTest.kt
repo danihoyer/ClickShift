@@ -68,16 +68,14 @@ class ZwiftProtocolTest {
     }
 
     @Test
-    fun shiftMapperEdgesAndHold() {
-        val m = ShiftMapper()
-        assertEquals(listOf(Button.SHIFT_UP_RIGHT), m.newlyPressed(setOf(Button.SHIFT_UP_RIGHT)))
-        assertEquals(1, m.heldDirection())
-        // same state repeated -> no new press
-        assertEquals(emptyList<Button>(), m.newlyPressed(setOf(Button.SHIFT_UP_RIGHT)))
-        assertEquals(emptyList<Button>(), m.newlyPressed(emptySet()))
-        assertEquals(0, m.heldDirection())
-        assertEquals(listOf(Button.B), m.newlyPressed(setOf(Button.B)))
-        assertEquals(-1, m.direction(Button.B))
-        assertEquals(0, m.direction(Button.Y))
+    fun trackerReportsPressAndRelease() {
+        val t = ButtonTracker()
+        assertEquals(ButtonTracker.Change(listOf(Button.Y), emptyList()), t.update(setOf(Button.Y)))
+        // repeated identical frame -> nothing new
+        assertEquals(ButtonTracker.Change(emptyList(), emptyList()), t.update(setOf(Button.Y)))
+        // second button added while first held
+        assertEquals(ButtonTracker.Change(listOf(Button.Z), emptyList()), t.update(setOf(Button.Y, Button.Z)))
+        assertEquals(ButtonTracker.Change(emptyList(), listOf(Button.Y, Button.Z)), t.update(emptySet()))
+        assertEquals(emptySet<Button>(), t.held)
     }
 }

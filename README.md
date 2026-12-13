@@ -5,14 +5,24 @@ Die App gibt sich gegenüber MyWhoosh als „MyWhoosh Link“ aus und schickt Sc
 MyWhoosh übernimmt das virtuelle Schalten selbst und bleibt direkt mit dem Trainer verbunden
 (so funktioniert auch ERG in Trainings weiter).
 
-- **Plus** = hochschalten, **B** = runterschalten (gedrückt halten = mehrere Gänge)
-- Der linke Click (Pfeile/Minus) wird nicht genutzt, weil er eine Zwift-Freischaltung braucht.
+- Standard-Belegung (rechter Click): **Y** = hochschalten, **B** = runterschalten,
+  **Z**/**A** = links/rechts lenken (solange gedrückt), **Plus** = frei.
+  Schalttasten gedrückt halten = mehrere Gänge.
+- Die Belegung lässt sich in der App pro Taste ändern (auch U-Turn, Aero-Position,
+  Kamera, Emotes); die Schaltrichtung kann umgedreht werden.
+- **Optional: beide Controller.** Unter *Einstellungen → Beide Controller* wird zusätzlich
+  der linke Click (Pfeile/Minus) verbunden, mit eigener Belegung (Standard: ▲ hoch,
+  ▼ runter, ◀/▶ lenken). Der linke Click meldet sich nur, solange er von der Zwift-App
+  freigeschaltet ist (ca. 24 h).
+- **Optional: ohne Click.** *Zwift Click verwenden* ausschalten und über den
+  **Steuermodus** mit großen Tasten am Handy schalten und lenken (hoch/quer).
 
 ## Einrichtung
 1. App *MyWhoosh Link* auf dem Handy einmal mit MyWhoosh verbinden, danach ganz schließen.
 2. In MyWhoosh **Virtual Shifting** einschalten und den echten Trainer koppeln.
 3. Zwift-App und BikeControl dürfen nicht gleichzeitig mit dem Click verbunden sein.
-4. ClickShift starten → **Starten** → Taste am rechten Click drücken.
+4. ClickShift starten → **Starten** → Taste am rechten Click drücken
+   (oder **Steuermodus** öffnen, wenn ohne Click gefahren wird).
 
 ## Bauen
 ```
